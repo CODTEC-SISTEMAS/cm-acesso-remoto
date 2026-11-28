@@ -94,6 +94,12 @@ pub fn core_main() -> Option<CoreMainAction> {
         }
         i += 1;
     }
+    // CM Suporte: só os modos sem janela (servidor, consulta do ID). Interface, bandeja (--tray),
+    // gerenciador de conexões (--cm), quadro branco, instalação e links rustdesk:// encerram aqui.
+    if !crate::cm::argumento_permitido(&args) {
+        log::info!("CM Suporte: argumento não permitido: {:?}", args.first());
+        return None;
+    }
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     if args.is_empty() {
         #[cfg(target_os = "linux")]

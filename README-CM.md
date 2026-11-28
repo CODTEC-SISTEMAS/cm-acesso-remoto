@@ -19,9 +19,38 @@ O protocolo de rede não foi alterado.
 | Tarefa | Mudança |
 | --- | --- |
 | Base | Ícone próprio (`res/cm`); CI só para Windows x64 (`.github/workflows/cm-build.yml`); demais workflows desativados (`*.yml.disabled`) |
+| Identidade | Nome "CM Suporte" (pastas em `%APPDATA%\CM Suporte`, pipe de IPC próprio); executável `cm-suporte.exe`, extraído em `%LOCALAPPDATA%\cm-suporte`; VERSIONINFO da CODTEC SISTEMAS (`flutter/windows/runner/Runner.rc`, `libs/portable/Cargo.toml`); ícone em `res/icon.ico` e `app_icon.ico` |
+| Configuração fixa | Tudo em [`src/cm.rs`](src/cm.rs), aplicado por `load_custom_client`/`read_custom_client` em todo processo. `custom.txt` e configuração pelo nome do executável são ignorados |
+| Servidor | `rds.codtec.com.br` (ID e relay) com a chave pública da CODTEC; sem API (`register-device = N`) |
+| Sem janelas | Só `--server`, `--get-id`, `--version`, `--build-date` e `--check-hwcodec-config` rodam; o resto (interface, `--tray`, `--cm`, quadro branco, instalação, links `rustdesk://`) encerra sem abrir nada. O servidor não inicia o gerenciador de conexões nem a bandeja |
+| Senha da sessão | Lida de `CMS_SENHA_SESSAO` e removida do ambiente; só o hash (SHA-256 com sal aleatório) fica em memória. Sem a variável, toda conexão é recusada |
+| Recursos | Ligados: tela, mouse, teclado e texto da área de transferência. Desligados: arquivos, áudio, câmera, terminal, impressora, reinício, túnel/RDP, gravação, bloqueio de entrada, modo privacidade, descoberta na LAN, acesso direto por IP, atualização |
 
-As próximas mudanças (identidade, servidor embutido, sem janelas, senha por sessão, recursos desligados)
-serão listadas aqui conforme forem feitas.
+### Opções forçadas
+
+| Opção | Valor | Mapa |
+| --- | --- | --- |
+| `custom-rendezvous-server`, `relay-server` | `rds.codtec.com.br` | OVERWRITE_SETTINGS |
+| `key` | chave pública do hbbs | OVERWRITE_SETTINGS |
+| `verification-method` | `use-permanent-password` | OVERWRITE_SETTINGS |
+| `approve-mode` | `password` | OVERWRITE_SETTINGS |
+| `allow-hide-cm` | `Y` | OVERWRITE_SETTINGS |
+| `access-mode` | `custom` | OVERWRITE_SETTINGS |
+| `enable-keyboard`, `enable-clipboard` | `Y` | OVERWRITE_SETTINGS |
+| `enable-file-transfer`, `enable-file-copy-paste`, `enable-audio`, `enable-camera`, `enable-terminal`, `enable-remote-printer`, `enable-remote-restart`, `enable-tunnel`, `enable-record-session`, `allow-auto-record-incoming`, `enable-block-input`, `enable-privacy-mode`, `allow-remote-config-modification`, `allow-remote-cm-modification`, `enable-trusted-devices` | `N` | OVERWRITE_SETTINGS |
+| `enable-lan-discovery`, `direct-server`, `enable-check-update`, `allow-auto-update` | `N` | OVERWRITE_SETTINGS (e LOCAL para `enable-check-update`) |
+| `register-device` | `N` | BUILTIN_SETTINGS |
+| `hide-tray`, `disable-change-permanent-password`, `disable-change-id` | `Y` | BUILTIN_SETTINGS |
+| `allow-deep-link-password`, `allow-deep-link-server-settings`, `allow-logon-screen-password` | `N` | BUILTIN_SETTINGS |
+| `conn-type` | `incoming` | HARD_SETTINGS |
+| `disable-installation`, `disable-settings`, `disable-account`, `disable-ab` | `Y` | HARD_SETTINGS |
+| `password`, `salt` | hash da senha da sessão | HARD_SETTINGS (só com `--server`) |
+
+### O que sobra de servidores públicos
+
+`RENDEZVOUS_SERVERS`/`RS_PUB_KEY` continuam definidos em `libs/hbb_common` (não modificado), mas só são
+usados quando não há servidor configurado, o que nunca acontece aqui. A busca de atualização não roda
+em cliente personalizado e está desligada. O motor Flutter e os pacotes vcpkg são baixados apenas na CI.
 
 ## Como gerar uma release
 

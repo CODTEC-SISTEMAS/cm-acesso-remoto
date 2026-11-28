@@ -2506,7 +2506,13 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+/// CM Suporte: a configuração é fixa (src/cm.rs); custom.txt é ignorado.
 pub fn load_custom_client() {
+    crate::cm::aplicar();
+}
+
+#[allow(dead_code)]
+fn load_custom_client_upstream() {
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
@@ -2604,7 +2610,13 @@ pub fn get_dst_align_rgba() -> usize {
     1
 }
 
-pub fn read_custom_client(config: &str) {
+/// CM Suporte: ignora a configuração recebida e aplica a fixa (src/cm.rs).
+pub fn read_custom_client(_config: &str) {
+    crate::cm::aplicar();
+}
+
+#[allow(dead_code)]
+fn read_custom_client_upstream(config: &str) {
     let Ok(data) = decode64(config) else {
         log::error!("Failed to decode custom client config");
         return;

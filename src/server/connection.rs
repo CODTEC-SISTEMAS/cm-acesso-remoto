@@ -2860,6 +2860,19 @@ impl Connection {
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     fn try_start_cm_ipc(&mut self) {
+        // CM Suporte: o gerenciador de conexões (--cm) e a bandeja não são iniciados; quem mostra
+        // a sessão ao usuário é o Circuit Manager. As mensagens destinadas ao CM são descartadas.
+        if let Some(mut p) = self.start_cm_ipc_para.take() {
+            tokio::spawn(async move {
+                let _tx_from_cm = p.tx_from_cm;
+                while p.rx_to_cm.recv().await.is_some() {}
+            });
+        }
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[allow(dead_code)]
+    fn try_start_cm_ipc_upstream(&mut self) {
         if let Some(p) = self.start_cm_ipc_para.take() {
             tokio::spawn(async move {
                 #[cfg(windows)]

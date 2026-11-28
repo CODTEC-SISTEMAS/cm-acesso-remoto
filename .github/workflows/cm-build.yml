@@ -132,6 +132,8 @@ jobs:
         run: |
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
           mv ./flutter/build/windows/x64/runner/Release ./rustdesk
+          # O portátil extrai para %LOCALAPPDATA%\<nome do exe interno>: %LOCALAPPDATA%\cm-suporte.
+          mv ./rustdesk/rustdesk.exe ./rustdesk/cm-suporte.exe
 
       - name: find Runner.res
         # Runner.res (de flutter/windows/runner/Runner.rc) leva a VERSIONINFO para o portátil.
@@ -147,7 +149,7 @@ jobs:
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
+          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/cm-suporte.exe
           popd
           mkdir -p ./saida
           mv ./target/release/rustdesk-portable-packer.exe "./saida/cm-suporte-${{ steps.versao.outputs.cm }}-x64.exe"
