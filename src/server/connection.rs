@@ -2861,9 +2861,14 @@ impl Connection {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     fn try_start_cm_ipc(&mut self) {
         // CM Suporte: o gerenciador de conexões (--cm) e a bandeja não são iniciados; quem mostra
-        // a sessão ao usuário é o Circuit Manager. As mensagens destinadas ao CM são descartadas.
-        if let Some(mut p) = self.start_cm_ipc_para.take() {
+        // a sessão ao usuário é o Circuit Manager. No Windows, a área de transferência de arquivos
+        // (que no upstream roda no --cm) roda em src/cm_arquivos.rs; o resto é descartado.
+        if let Some(p) = self.start_cm_ipc_para.take() {
+            #[cfg(windows)]
+            tokio::spawn(crate::cm_arquivos::atender(p.rx_to_cm, p.tx_from_cm));
+            #[cfg(not(windows))]
             tokio::spawn(async move {
+                let mut p = p;
                 let _tx_from_cm = p.tx_from_cm;
                 while p.rx_to_cm.recv().await.is_some() {}
             });
@@ -2936,7 +2941,9 @@ impl Connection {
             }
             match lr.union {
                 Some(login_request::Union::FileTransfer(ft)) => {
-                    if !Self::permission(
+                    // CM Suporte: arquivos só por copiar e colar, com aprovação do usuário.
+                    if crate::cm::SEM_SESSAO_DE_ARQUIVOS
+                        || !Self::permission(
                         keys::OPTION_ENABLE_FILE_TRANSFER,
                         &self.control_permissions,
                     ) {
@@ -3527,8 +3534,8 @@ impl Connection {
                     }
                 }
                 Some(message::Union::FileAction(fa)) => {
-                    let mut handle_fa = self.file_transfer.is_some();
-                    if !handle_fa {
+                    let mut handle_fa = self.file_transfer.is_some() && !crate::cm::SEM_SESSAO_DE_ARQUIVOS;
+                    if !handle_fa && !crate::cm::SEM_SESSAO_DE_ARQUIVOS {
                         if let Some(file_action::Union::Send(s)) = fa.union.as_ref() {
                             if JobType::from_proto(s.file_type) == JobType::Printer {
                                 handle_fa = true;

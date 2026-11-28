@@ -24,6 +24,9 @@ pub mod common;
 
 /// CM Suporte: configuração fixa deste fork.
 pub mod cm;
+/// CM Suporte: copiar e colar arquivos com aprovação do usuário.
+#[cfg(windows)]
+pub mod cm_arquivos;
 #[cfg(not(any(target_os = "ios")))]
 pub mod ipc;
 #[cfg(not(any(

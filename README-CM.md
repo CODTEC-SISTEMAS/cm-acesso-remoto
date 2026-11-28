@@ -24,7 +24,8 @@ O protocolo de rede não foi alterado.
 | Servidor | `rds.codtec.com.br` (ID e relay) com a chave pública da CODTEC; sem API (`register-device = N`) |
 | Sem janelas | Só `--server`, `--get-id`, `--version`, `--build-date` e `--check-hwcodec-config` rodam; o resto (interface, `--tray`, `--cm`, quadro branco, instalação, links `rustdesk://`) encerra sem abrir nada. O servidor não inicia o gerenciador de conexões nem a bandeja |
 | Senha da sessão | Lida de `CMS_SENHA_SESSAO` e removida do ambiente; só o hash (SHA-256 com sal aleatório) fica em memória. Sem a variável, toda conexão é recusada |
-| Recursos | Ligados: tela, mouse, teclado e texto da área de transferência. Desligados: arquivos, áudio, câmera, terminal, impressora, reinício, túnel/RDP, gravação, bloqueio de entrada, modo privacidade, descoberta na LAN, acesso direto por IP, atualização |
+| Arquivos | Só por copiar e colar ([`src/cm_arquivos.rs`](src/cm_arquivos.rs)): a área de transferência de arquivos, que no upstream roda no `--cm`, roda no próprio servidor. Antes de qualquer arquivo passar, nos dois sentidos, o usuário escolhe no Circuit Manager quais permitir (pipe local `CMS_CANAL`); só a lista aprovada segue, e pedidos de conteúdo fora dela são recusados. Pastas não são aceitas. Sem o canal, nada passa. A sessão de transferência de arquivos (gerenciador de arquivos) é recusada. Espera do Windows pela resposta: 120 s (`libs/clipboard`, upstream 30 s) |
+| Recursos | Ligados: tela, mouse, teclado, texto e arquivos (copiar e colar) da área de transferência. Desligados: sessão de transferência de arquivos, áudio, câmera, terminal, impressora, reinício, túnel/RDP, gravação, bloqueio de entrada, modo privacidade, descoberta na LAN, acesso direto por IP, atualização |
 
 ### Opções forçadas
 
@@ -36,8 +37,8 @@ O protocolo de rede não foi alterado.
 | `approve-mode` | `password` | OVERWRITE_SETTINGS |
 | `allow-hide-cm` | `Y` | OVERWRITE_SETTINGS |
 | `access-mode` | `custom` | OVERWRITE_SETTINGS |
-| `enable-keyboard`, `enable-clipboard` | `Y` | OVERWRITE_SETTINGS |
-| `enable-file-transfer`, `enable-file-copy-paste`, `enable-audio`, `enable-camera`, `enable-terminal`, `enable-remote-printer`, `enable-remote-restart`, `enable-tunnel`, `enable-record-session`, `allow-auto-record-incoming`, `enable-block-input`, `enable-privacy-mode`, `allow-remote-config-modification`, `allow-remote-cm-modification`, `enable-trusted-devices` | `N` | OVERWRITE_SETTINGS |
+| `enable-keyboard`, `enable-clipboard`, `enable-file-transfer`, `enable-file-copy-paste` | `Y` | OVERWRITE_SETTINGS |
+| `enable-audio`, `enable-camera`, `enable-terminal`, `enable-remote-printer`, `enable-remote-restart`, `enable-tunnel`, `enable-record-session`, `allow-auto-record-incoming`, `enable-block-input`, `enable-privacy-mode`, `allow-remote-config-modification`, `allow-remote-cm-modification`, `enable-trusted-devices` | `N` | OVERWRITE_SETTINGS |
 | `enable-lan-discovery`, `direct-server`, `enable-check-update`, `allow-auto-update` | `N` | OVERWRITE_SETTINGS (e LOCAL para `enable-check-update`) |
 | `register-device` | `N` | BUILTIN_SETTINGS |
 | `hide-tray`, `disable-change-permanent-password`, `disable-change-id` | `Y` | BUILTIN_SETTINGS |

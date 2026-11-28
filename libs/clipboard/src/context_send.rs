@@ -3,7 +3,8 @@ use std::{ops::Deref, sync::Mutex};
 
 use crate::CliprdrServiceContext;
 
-const CLIPBOARD_RESPONSE_WAIT_TIMEOUT_SECS: u32 = 30;
+// CM Suporte: 120 s (upstream: 30) para o usuário aprovar os arquivos antes de o Windows desistir.
+const CLIPBOARD_RESPONSE_WAIT_TIMEOUT_SECS: u32 = 120;
 
 lazy_static::lazy_static! {
     static ref CONTEXT_SEND: ContextSend = ContextSend::default();

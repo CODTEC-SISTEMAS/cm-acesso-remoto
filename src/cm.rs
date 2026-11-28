@@ -38,6 +38,10 @@ pub const ARGUMENTOS_PERMITIDOS: &[&str] = &[
     "--check-hwcodec-config",
 ];
 
+/// A sessão de transferência de arquivos do RustDesk (gerenciador de arquivos) é recusada:
+/// arquivos só passam por copiar e colar, aprovados pelo usuário (src/cm_arquivos.rs).
+pub const SEM_SESSAO_DE_ARQUIVOS: bool = true;
+
 /// Opções do servidor (lado controlado), forçadas em `OVERWRITE_SETTINGS`.
 const OPCOES: &[(&str, &str)] = &[
     // Servidor próprio. Nenhum servidor público da RustDesk é usado.
@@ -55,8 +59,10 @@ const OPCOES: &[(&str, &str)] = &[
     (keys::OPTION_ACCESS_MODE, "custom"),
     (keys::OPTION_ENABLE_KEYBOARD, "Y"),
     (keys::OPTION_ENABLE_CLIPBOARD, "Y"),
-    (keys::OPTION_ENABLE_FILE_TRANSFER, "N"),
-    (keys::OPTION_ENABLE_FILE_COPY_PASTE, "N"),
+    // Arquivos só por copiar e colar, cada lista aprovada pelo usuário (src/cm_arquivos.rs).
+    // A sessão de transferência de arquivos (gerenciador de arquivos) é recusada na conexão.
+    (keys::OPTION_ENABLE_FILE_TRANSFER, "Y"),
+    (keys::OPTION_ENABLE_FILE_COPY_PASTE, "Y"),
     (keys::OPTION_ENABLE_AUDIO, "N"),
     (keys::OPTION_ENABLE_CAMERA, "N"),
     (keys::OPTION_ENABLE_TERMINAL, "N"),
@@ -112,7 +118,11 @@ pub fn aplicar() {
     if crate::is_server() {
         // `aplicar` roda mais de uma vez por processo; a variável só existe na primeira.
         static SENHA: std::sync::Once = std::sync::Once::new();
-        SENHA.call_once(aplicar_senha_sessao);
+        SENHA.call_once(|| {
+            aplicar_senha_sessao();
+            #[cfg(windows)]
+            crate::cm_arquivos::ler_canal_do_ambiente();
+        });
     }
 }
 
