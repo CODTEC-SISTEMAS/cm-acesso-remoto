@@ -1,0 +1,241 @@
+# CM Suporte: compila só o executável portátil Windows x64.
+# Baseado no job build-for-windows-flutter de flutter-build.yml (upstream RustDesk 1.5.3),
+# sem macOS/Linux/Android/iOS/arm64, sem MSI, sem assinatura nem metadados da RustDesk.
+name: CM Suporte - build Windows x64
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "cm-v*"
+
+permissions:
+  contents: read
+
+env:
+  SCITER_RUST_VERSION: "1.75"
+  LLVM_VERSION: "15.0.6"
+  FLUTTER_VERSION: "3.24.5"
+  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+  # Versão do upstream (a que vai no protocolo). A versão do CM vem da tag.
+  VERSION: "1.5.3"
+  TARGET: x86_64-pc-windows-msvc
+  VCPKG_TRIPLET: x64-windows-static
+
+jobs:
+  generate-bridge:
+    uses: ./.github/workflows/bridge.yml
+
+  build-windows-x64:
+    name: Windows x64 (portátil)
+    needs: [generate-bridge]
+    runs-on: windows-2022
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      cm-version: ${{ steps.versao.outputs.cm }}
+      unsigned-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+    steps:
+      - name: Versão do CM Suporte
+        id: versao
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == cm-v* ]]; then
+            cm="${GITHUB_REF_NAME#cm-v}"
+          else
+            cm="${VERSION}-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "cm=$cm" >> "$GITHUB_OUTPUT"
+          echo "Versão do CM Suporte: $cm"
+
+      - name: Export GitHub Actions cache environment variables
+        uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410 # v6
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+
+      - name: Checkout source code
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Restore bridge files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bridge-artifact
+          path: ./
+
+      - name: Install LLVM and Clang
+        uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
+        with:
+          version: ${{ env.LLVM_VERSION }}
+
+      - name: Install flutter
+        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
+        with:
+          channel: "stable"
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          architecture: x64
+
+      # Mesmo engine que o upstream usa no x64 (https://github.com/flutter/flutter/issues/155685).
+      - name: Replace engine with rustdesk custom flutter engine
+        run: |
+          flutter doctor -v
+          flutter precache --windows
+          Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
+          Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
+          mv -Force windows-x64-release/*  C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+
+      - name: Patch flutter
+        shell: bash
+        run: |
+          cp .github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff $(dirname $(dirname $(which flutter)))
+          cd $(dirname $(dirname $(which flutter)))
+          git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.SCITER_RUST_VERSION }}
+          targets: ${{ env.TARGET }}
+          components: "rustfmt"
+
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        with:
+          prefix-key: cm-windows-2022
+
+      - name: Setup vcpkg with Github Actions binary cache
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgDirectory: C:\vcpkg
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+          doNotCache: false
+
+      - name: Install vcpkg dependencies
+        env:
+          VCPKG_DEFAULT_HOST_TRIPLET: ${{ env.VCPKG_TRIPLET }}
+        shell: bash
+        run: |
+          if ! $VCPKG_ROOT/vcpkg install --triplet $VCPKG_TRIPLET --x-install-root="$VCPKG_ROOT/installed"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do
+              echo "$_1:"; echo "======"; cat "$_1"; echo "======"; echo ""
+            done
+            exit 1
+          fi
+
+      # Sem drivers de impressora e sem monitor virtual: o CM Suporte não usa esses recursos.
+      - name: Build
+        run: |
+          python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
+          mv ./flutter/build/windows/x64/runner/Release ./rustdesk
+
+      - name: find Runner.res
+        # Runner.res (de flutter/windows/runner/Runner.rc) leva a VERSIONINFO para o portátil.
+        continue-on-error: true
+        shell: bash
+        run: |
+          runner_res=$(find . -name "Runner.res");
+          if [ -n "$runner_res" ]; then cp $runner_res ./libs/portable/Runner.res; fi
+
+      - name: Build self-extracted executable
+        shell: bash
+        run: |
+          sed -i '/dpiAware/d' res/manifest.xml
+          pushd ./libs/portable
+          pip3 install -r requirements.txt
+          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
+          popd
+          mkdir -p ./saida
+          mv ./target/release/rustdesk-portable-packer.exe "./saida/cm-suporte-${{ steps.versao.outputs.cm }}-x64.exe"
+
+      - name: SHA-256
+        shell: bash
+        working-directory: ./saida
+        run: |
+          for f in *.exe; do sha256sum "$f" > "$f.sha256"; cat "$f.sha256"; done
+
+      - name: Upload (não assinado)
+        id: unsigned
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: cm-suporte-unsigned
+          path: ./saida
+          if-no-files-found: error
+
+  # Assinatura gratuita para código aberto (SignPath Foundation). Só roda se o segredo existir.
+  # Variáveis do repositório: SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG,
+  # SIGNPATH_POLICY_SLUG (ex.: release-signing), SIGNPATH_ARTIFACT_CONFIG_SLUG.
+  sign:
+    name: Assinar (SignPath, opcional)
+    needs: [build-windows-x64]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    env:
+      HAS_SIGNPATH: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+    outputs:
+      signed: ${{ steps.resultado.outputs.signed }}
+    steps:
+      - name: Sem SIGNPATH_API_TOKEN, pula
+        if: env.HAS_SIGNPATH != 'true'
+        run: echo "SIGNPATH_API_TOKEN ausente; release sai sem assinatura."
+
+      - name: Submeter ao SignPath
+        if: env.HAS_SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
+          github-artifact-id: ${{ needs.build-windows-x64.outputs.unsigned-artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: ./assinado
+
+      - name: Recalcular SHA-256 do assinado
+        if: env.HAS_SIGNPATH == 'true'
+        working-directory: ./assinado
+        run: |
+          rm -f *.sha256
+          for f in *.exe; do sha256sum "$f" > "$f.sha256"; cat "$f.sha256"; done
+
+      - name: Upload (assinado)
+        if: env.HAS_SIGNPATH == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: cm-suporte-signed
+          path: ./assinado
+          if-no-files-found: error
+
+      - id: resultado
+        run: echo "signed=${{ env.HAS_SIGNPATH }}" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: GitHub Release
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'cm-v')
+    needs: [build-windows-x64, sign]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ needs.sign.outputs.signed == 'true' && 'cm-suporte-signed' || 'cm-suporte-unsigned' }}
+          path: ./saida
+
+      - name: Publicar release
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: CM Suporte ${{ needs.build-windows-x64.outputs.cm-version }}
+          body: |
+            CM Suporte ${{ needs.build-windows-x64.outputs.cm-version }}, baseado no RustDesk ${{ env.VERSION }} (AGPL-3.0).
+            Código-fonte: esta tag. Veja README-CM.md.
+          files: |
+            ./saida/*.exe
+            ./saida/*.sha256
